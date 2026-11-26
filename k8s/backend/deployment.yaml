@@ -6,7 +6,7 @@ metadata:
   labels:
     app: lol-backend
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: lol-backend
@@ -21,7 +21,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: lol-backend
-          image: ghcr.io/celestialowl/lol-backend:latest
+          image: celestialowl/lol-tracker-backend:v1.0.0
           imagePullPolicy: Always
           ports:
             - name: http

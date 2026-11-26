@@ -1,16 +1,32 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { SearchFormData } from '@/types/riot-api';
 
 interface SearchComponentProps {
-  onSearch: (data: SearchFormData) => void;
-  loading: boolean;
+  onSearch?: (data: SearchFormData) => void;
+  loading?: boolean;
+  initialGameName?: string;
+  initialTagLine?: string;
+  initialRegion?: string;
 }
 
-export default function SearchComponent({ onSearch, loading }: SearchComponentProps) {
-  const [searchInput, setSearchInput] = useState('');
-  const [region, setRegion] = useState('euw1');
+export default function SearchComponent({
+  onSearch,
+  loading = false,
+  initialGameName = '',
+  initialTagLine = '',
+  initialRegion = 'euw1',
+}: SearchComponentProps) {
+  const router = useRouter();
+  const [searchInput, setSearchInput] = useState(() => {
+    if (initialGameName && initialTagLine) {
+      return `${initialGameName}#${initialTagLine}`;
+    }
+    return initialGameName;
+  });
+  const [region, setRegion] = useState(initialRegion);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,7 +46,12 @@ export default function SearchComponent({ onSearch, loading }: SearchComponentPr
     }
 
     if (gameName && tagLine) {
-      onSearch({ gameName, tagLine, region });
+      if (onSearch) {
+        onSearch({ gameName, tagLine, region });
+      } else {
+        const playerTag = `${encodeURIComponent(gameName)}-${encodeURIComponent(tagLine)}`;
+        router.push(`/summoner/${region}/${playerTag}`);
+      }
     }
   };
 
@@ -57,7 +78,7 @@ export default function SearchComponent({ onSearch, loading }: SearchComponentPr
       
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex gap-3 items-end">
-                    <div className="w-24">
+          <div className="w-24">
             <label htmlFor="region" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
               Region
             </label>

@@ -7,4 +7,5 @@ metadata:
     app: lol-frontend
 data:
   NEXT_PUBLIC_API_URL: "http://lol-backend.lol-tracker.svc.cluster.local"
+  BACKEND_URL: http://lol-backend
   NODE_ENV: "production"

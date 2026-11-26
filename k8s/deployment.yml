@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "frontend"
+  labels:
+    app: "frontend"
+spec:
+  containers:
+  - name: frontend
+    image: "celestialowl/lol_next:v1.0.0"
+    ports:
+    - containerPort: 3000
+  restartPolicy: Always
+---
+

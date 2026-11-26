@@ -14,6 +14,7 @@ spec:
     metadata:
       labels:
         app: lol-frontend
+        secret: applied
     spec:
       securityContext:
         runAsNonRoot: true
@@ -21,7 +22,7 @@ spec:
         fsGroup: 1001
       containers:
         - name: lol-frontend
-          image: ghcr.io/celestialowl/lol-frontend:latest
+          image: celestialowl/lol-tracker-frontend:v1.0.0
           imagePullPolicy: Always
           ports:
             - name: http

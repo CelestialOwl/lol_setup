@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ApiError } from '@/types/riot-api';
 
+export const dynamic = 'force-dynamic';
+
 const BACKEND_URL = process.env.BACKEND_URL;
 
 // GET /api/summoner/:puuid/matches?region=
