@@ -1,0 +1,208 @@
+# https://taskfile.dev
+# ──────────────────────────────────────────────────────────────────────────────
+# LoL Match Tracker — Taskfile
+# ──────────────────────────────────────────────────────────────────────────────
+# Quick reference (run `task --list` for all tasks):
+#   task dev-local         → DB in container + Go server locally (fastest iteration)
+#   task dev-docker        → Everything in Compose (tests the full stack)
+#   task debug-docker-up   → Start Delve in container for VS Code attach
+#   task migrate-up        → Apply all pending migrations (requires migrate CLI)
+#   task test              → Run all Go tests
+#
+# Override container engine if not using Docker compatibility mode:
+#   task dev-docker CONTAINER_ENGINE=podman
+# ──────────────────────────────────────────────────────────────────────────────
+
+version: '3'
+
+dotenv: ['.env']
+
+vars:
+  BINARY: lol-match-tracker
+  CONTAINER_ENGINE:
+    sh: 'if command -v docker >/dev/null 2>&1; then echo docker; elif command -v podman >/dev/null 2>&1; then echo podman; else echo docker; fi'
+  DOCKER_IMAGE: lol-match-tracker-api
+  DOCKER_TAG: latest
+  DEBUG_COMPOSE_FILES: '-f docker-compose.yml -f docker-compose.debug.yml'
+  DB_URL: '{{.DB_URL | default "postgres://postgres:postgres123@localhost:5432/lol_tracker?sslmode=disable"}}'
+  MIGRATE: migrate
+  K6_BASE_URL: '{{.K6_BASE_URL | default "http://localhost:8080"}}'
+  K6_GAME_NAME: '{{.K6_GAME_NAME | default "bro"}}'
+  K6_TAG_LINE: '{{.K6_TAG_LINE | default "han"}}'
+  K6_REGION: '{{.K6_REGION | default "euw1"}}'
+
+tasks:
+  # ── Build & Test ─────────────────────────────────────────────────────────────
+  all:
+    desc: Run tests and build the server binary
+    cmds:
+      - task: test
+      - task: build
+
+  build:
+    desc: Build the Go server binary
+    cmds:
+      - go build -o {{.BINARY}}{{exeExt}} -v ./cmd/server
+
+  build-linux:
+    desc: Cross-compile the server binary for linux/amd64
+    env:
+      CGO_ENABLED: '0'
+      GOOS: linux
+      GOARCH: amd64
+    cmds:
+      - go build -o {{.BINARY}}_unix -v ./cmd/server
+
+  test:
+    desc: Run all Go tests with race detector
+    cmds:
+      - go test -v -race ./...
+
+  test-short:
+    desc: Run short Go tests
+    cmds:
+      - go test -short -v ./...
+
+  test-coverage:
+    desc: Run tests and generate an HTML coverage report
+    cmds:
+      - go test -v -race -coverprofile=coverage.out ./...
+      - go tool cover -html=coverage.out -o coverage.html
+      - 'echo "Coverage report: coverage.html"'
+
+  lint:
+    desc: Run golangci-lint
+    preconditions:
+      - sh: command -v golangci-lint
+        msg: 'golangci-lint not installed. See https://golangci-lint.run/welcome/install/'
+    cmds:
+      - golangci-lint run ./...
+
+  clean:
+    desc: Remove compiled binaries
+    cmds:
+      - rm -f {{.BINARY}} {{.BINARY}}.exe {{.BINARY}}_unix
+
+  deps:
+    desc: Download and tidy Go module dependencies
+    cmds:
+      - go mod download
+      - go mod tidy
+
+  fmt:
+    desc: Format Go source files
+    cmds:
+      - go fmt ./...
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - go vet ./...
+
+  # ── Local development ────────────────────────────────────────────────────────
+  dev-local:
+    desc: Start Postgres + Redis in containers, apply migrations, and hot-reload Go API with air
+    cmds:
+      - task: db-up
+      - task: migrate-up
+      - air
+
+  dev-docker:
+    desc: Run the full stack (DB + Redis + Go API + observability) via Compose
+    cmds:
+      - '{{.CONTAINER_ENGINE}} compose up --build'
+
+  debug-docker-up:
+    desc: Start the stack with Delve debugger attached (port 2345)
+    cmds:
+      - '{{.CONTAINER_ENGINE}} compose {{.DEBUG_COMPOSE_FILES}} up --build -d'
+
+  debug-docker-down:
+    desc: Stop the debug Compose stack
+    cmds:
+      - '{{.CONTAINER_ENGINE}} compose {{.DEBUG_COMPOSE_FILES}} down'
+
+  install-air:
+    desc: Install air for Go live reload
+    cmds:
+      - go install github.com/cosmtrek/air@latest
+
+  # ── Container helpers ────────────────────────────────────────────────────────
+  docker-build:
+    desc: Build the API container image
+    cmds:
+      - '{{.CONTAINER_ENGINE}} build -t {{.DOCKER_IMAGE}}:{{.DOCKER_TAG}} .'
+
+  docker-stop:
+    desc: Stop Compose services
+    cmds:
+      - '{{.CONTAINER_ENGINE}} compose down'
+
+  docker-clean:
+    desc: Stop Compose services, remove volumes, and delete the API image
+    cmds:
+      - '{{.CONTAINER_ENGINE}} compose down -v'
+      - cmd: '{{.CONTAINER_ENGINE}} rmi {{.DOCKER_IMAGE}}:{{.DOCKER_TAG}}'
+        ignore_error: true
+
+  # ── Database services ────────────────────────────────────────────────────────
+  db-up:
+    desc: Start only Postgres and Redis containers
+    cmds:
+      - '{{.CONTAINER_ENGINE}} compose up postgres redis -d'
+
+  db-down:
+    desc: Stop Postgres and Redis containers
+    cmds:
+      - '{{.CONTAINER_ENGINE}} compose stop postgres redis'
+
+  # ── Migrations (golang-migrate) ──────────────────────────────────────────────
+  migrate-install:
+    desc: Install golang-migrate CLI with Postgres support
+    cmds:
+      - go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+
+  migrate-up:
+    desc: Apply all pending database migrations
+    cmds:
+      - '{{.MIGRATE}} -path ./migrations -database "{{.DB_URL}}" up'
+
+  migrate-down:
+    desc: Roll back the last applied database migration
+    cmds:
+      - '{{.MIGRATE}} -path ./migrations -database "{{.DB_URL}}" down 1'
+
+  migrate-status:
+    desc: Print the current database migration version
+    cmds:
+      - '{{.MIGRATE}} -path ./migrations -database "{{.DB_URL}}" version'
+
+  migrate-drop:
+    desc: Drop everything inside the database (destructive)
+    cmds:
+      - '{{.MIGRATE}} -path ./migrations -database "{{.DB_URL}}" drop -f'
+
+  # ── Load testing (k6) ────────────────────────────────────────────────────────
+  loadtest-smoke:
+    desc: Run k6 smoke test against the API
+    preconditions:
+      - sh: command -v k6
+        msg: 'k6 not installed. See https://grafana.com/docs/k6/latest/set-up/install-k6/'
+    cmds:
+      - k6 run -e BASE_URL={{.K6_BASE_URL}} -e GAME_NAME={{.K6_GAME_NAME}} -e TAG_LINE={{.K6_TAG_LINE}} -e REGION={{.K6_REGION}} loadtest/smoke.js
+
+  loadtest-load:
+    desc: Run k6 load test against the API
+    preconditions:
+      - sh: command -v k6
+        msg: 'k6 not installed. See https://grafana.com/docs/k6/latest/set-up/install-k6/'
+    cmds:
+      - k6 run -e BASE_URL={{.K6_BASE_URL}} -e GAME_NAME={{.K6_GAME_NAME}} -e TAG_LINE={{.K6_TAG_LINE}} -e REGION={{.K6_REGION}} loadtest/load.js
+
+  loadtest-stress:
+    desc: Run k6 stress test against the API
+    preconditions:
+      - sh: command -v k6
+        msg: 'k6 not installed. See https://grafana.com/docs/k6/latest/set-up/install-k6/'
+    cmds:
+      - k6 run -e BASE_URL={{.K6_BASE_URL}} -e GAME_NAME={{.K6_GAME_NAME}} -e TAG_LINE={{.K6_TAG_LINE}} -e REGION={{.K6_REGION}} loadtest/stress.js
