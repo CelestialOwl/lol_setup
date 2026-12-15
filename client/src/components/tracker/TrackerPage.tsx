@@ -9,7 +9,7 @@ import { useTrackerWebSocket } from "@/hooks/useTrackerWebSocket";
 const MAX_PLAYERS = 5;
 
 export default function TrackerPage() {
-  const { players, hydrated, canAdd, addPlayer, removePlayer, updatePlayer } =
+  const { players, canAdd, addPlayer, removePlayer, updatePlayer } =
     useTrackedPlayers();
   const { liveGames } = useTrackerWebSocket(players);
 
@@ -48,20 +48,6 @@ export default function TrackerPage() {
 
   // Empty slot cards shown to fill the remaining space up to MAX_PLAYERS
   const emptySlots = Math.max(0, MAX_PLAYERS - players.length);
-
-  if (!hydrated) {
-    // Skeleton on first render to avoid hydration mismatch
-    return (
-      <div className="flex gap-4 mt-6">
-        {Array.from({ length: MAX_PLAYERS }).map((_, i) => (
-          <div
-            key={i}
-            className="flex-1 h-96 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 animate-pulse"
-          />
-        ))}
-      </div>
-    );
-  }
 
   return (
     <div className="w-full">

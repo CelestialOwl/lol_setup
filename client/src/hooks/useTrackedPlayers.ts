@@ -13,7 +13,6 @@ export interface TrackedPlayer {
   summonerLevel?: number;
 }
 
-const LS_KEY = "lol-tracker-players";
 const MAX_PLAYERS = 5;
 
 function encodePlayers(players: TrackedPlayer[]): string[] {
@@ -45,104 +44,53 @@ function decodePlayers(params: string[]): TrackedPlayer[] {
   });
 }
 
-function loadFromStorage(): TrackedPlayer[] {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as TrackedPlayer[];
-  } catch {
-    return [];
-  }
-}
-
-function saveToStorage(players: TrackedPlayer[]) {
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(players));
-  } catch {
-    // storage quota exceeded — ignore
-  }
-}
-
 export function useTrackedPlayers() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [players, setPlayersState] = useState<TrackedPlayer[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const [players, setPlayersState] = useState<TrackedPlayer[]>(() =>
+    decodePlayers(searchParams.getAll("p")).slice(0, MAX_PLAYERS)
+  );
 
-  // On mount: prefer URL params, fall back to localStorage.
+  // Sync URL query params after players state commits.
   useEffect(() => {
-    const urlPlayers = decodePlayers(searchParams.getAll("p"));
-    const stored = loadFromStorage();
-    const initial = urlPlayers.length > 0 ? urlPlayers : stored;
-    setPlayersState(initial.slice(0, MAX_PLAYERS));
-    setHydrated(true);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const params = new URLSearchParams();
+    encodePlayers(players).forEach((v) => params.append("p", v));
+    const nextQuery = params.toString();
+    if (nextQuery === searchParams.toString()) return;
+    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
+  }, [players, pathname, router, searchParams]);
 
-  // Sync to localStorage + URL whenever players change (after hydration).
-  const syncPlayers = useCallback(
-    (next: TrackedPlayer[]) => {
-      setPlayersState(next);
-      saveToStorage(next);
+  const addPlayer = useCallback((player: TrackedPlayer) => {
+    setPlayersState((prev) => {
+      if (prev.length >= MAX_PLAYERS) return prev;
+      const already = prev.some(
+        (p) =>
+          p.gameName.toLowerCase() === player.gameName.toLowerCase() &&
+          p.tagLine.toLowerCase() === player.tagLine.toLowerCase() &&
+          p.region === player.region
+      );
+      if (already) return prev;
+      return [...prev, player];
+    });
+  }, []);
 
-      const params = new URLSearchParams();
-      encodePlayers(next).forEach((v) => params.append("p", v));
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-    },
-    [pathname, router]
-  );
-
-  const addPlayer = useCallback(
-    (player: TrackedPlayer) => {
-      setPlayersState((prev) => {
-        if (prev.length >= MAX_PLAYERS) return prev;
-        const already = prev.some(
-          (p) =>
-            p.gameName.toLowerCase() === player.gameName.toLowerCase() &&
-            p.tagLine.toLowerCase() === player.tagLine.toLowerCase() &&
-            p.region === player.region
-        );
-        if (already) return prev;
-        const next = [...prev, player];
-        saveToStorage(next);
-        const params = new URLSearchParams();
-        encodePlayers(next).forEach((v) => params.append("p", v));
-        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-        return next;
-      });
-    },
-    [pathname, router]
-  );
-
-  const removePlayer = useCallback(
-    (index: number) => {
-      setPlayersState((prev) => {
-        const next = prev.filter((_, i) => i !== index);
-        syncPlayers(next);
-        return next;
-      });
-    },
-    [syncPlayers]
-  );
+  const removePlayer = useCallback((index: number) => {
+    setPlayersState((prev) => prev.filter((_, i) => i !== index));
+  }, []);
 
   const updatePlayer = useCallback(
     (index: number, patch: Partial<TrackedPlayer>) => {
-      setPlayersState((prev) => {
-        const next = prev.map((p, i) => (i === index ? { ...p, ...patch } : p));
-        saveToStorage(next);
-        const params = new URLSearchParams();
-        encodePlayers(next).forEach((v) => params.append("p", v));
-        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-        return next;
-      });
+      setPlayersState((prev) =>
+        prev.map((p, i) => (i === index ? { ...p, ...patch } : p))
+      );
     },
-    [pathname, router]
+    []
   );
 
   return {
     players,
-    hydrated,
     canAdd: players.length < MAX_PLAYERS,
     addPlayer,
     removePlayer,

@@ -7,16 +7,6 @@ import {
   getSummonerSpellImageUrl,
   getSummonerSpellInfo,
 } from "@/data/champions";
-
-const CDN = "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/position-selector/positions";
-
-const ROLE_ICONS: Record<string, { label: string; url: string }> = {
-  TOP:     { label: "Top",     url: `${CDN}/icon-position-top.png`     },
-  JUNGLE:  { label: "Jungle",  url: `${CDN}/icon-position-jungle.png`  },
-  MIDDLE:  { label: "Mid",     url: `${CDN}/icon-position-middle.png`  },
-  BOTTOM:  { label: "Bot",     url: `${CDN}/icon-position-bottom.png`  },
-  UTILITY: { label: "Support", url: `${CDN}/icon-position-support.png` },
-};
 import IconBox from "./IconBox";
 import InventoryRow from "./InventoryRow";
 import RosterRow from "./RosterRow";
@@ -25,6 +15,16 @@ import {
   PlayerMatchCard,
 } from "./types";
 import { formatDuration, formatKDA, formatTimeAgo } from "./utils";
+
+const CDN = "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/position-selector/positions";
+
+const ROLE_ICONS: Record<string, { label: string; url: string }> = {
+  TOP: { label: "Top", url: `${CDN}/icon-position-top.png` },
+  JUNGLE: { label: "Jungle", url: `${CDN}/icon-position-jungle.png` },
+  MIDDLE: { label: "Mid", url: `${CDN}/icon-position-middle.png` },
+  BOTTOM: { label: "Bot", url: `${CDN}/icon-position-bottom.png` },
+  UTILITY: { label: "Support", url: `${CDN}/icon-position-support.png` },
+};
 
 interface MatchCardProps {
   getRankLabel: ParticipantRankLabelGetter;
@@ -42,23 +42,20 @@ export default function MatchCard({
   return (
     <div
       data-testid={`match-card-${match.matchId}`}
-      className={`overflow-hidden rounded-2xl border bg-white dark:bg-slate-900 shadow-md shadow-slate-200/70 dark:shadow-black/30 ${
-        match.win ? "border-emerald-100 dark:border-emerald-900/50" : "border-rose-100 dark:border-rose-900/50"
-      }`}
+      className={`overflow-hidden rounded-2xl border bg-white dark:bg-slate-900 shadow-md shadow-slate-200/70 dark:shadow-black/30 ${match.win ? "border-emerald-100 dark:border-emerald-900/50" : "border-rose-100 dark:border-rose-900/50"
+        }`}
     >
       <div
-        className={`h-1.5 w-full ${
-          match.win ? "bg-emerald-500" : "bg-rose-500"
-        }`}
+        className={`h-1.5 w-full ${match.win ? "bg-emerald-500" : "bg-rose-500"
+          }`}
       />
       <div className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-12">
         <div className="space-y-2 lg:col-span-2">
           <span
-            className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${
-              match.win
+            className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${match.win
                 ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300"
                 : "bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-300"
-            }`}
+              }`}
           >
             {match.win ? "Victory" : "Defeat"}
           </span>
