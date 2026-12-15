@@ -88,7 +88,7 @@ export function createRiotApiHandlers(scenario: RiotApiMockScenario = {}) {
 
       return HttpResponse.json(profile);
     }),
-    http.get("*/api/summoner/:puuid/matches", ({ params }) => {
+    http.get("*/api/summoner/:puuid/matches", ({ params, request }) => {
       if (!params.puuid) {
         return HttpResponse.json({ error: "PUUID is required" }, { status: 400 });
       }
@@ -100,7 +100,18 @@ export function createRiotApiHandlers(scenario: RiotApiMockScenario = {}) {
         );
       }
 
-      return HttpResponse.json(matchHistory);
+      const url = new URL(request.url);
+      const startParam = url.searchParams.get("start");
+      const limitParam = url.searchParams.get("limit");
+      const start = startParam !== null ? Math.max(0, Number(startParam) || 0) : 0;
+      const limit = limitParam !== null ? Math.max(1, Number(limitParam) || 10) : 10;
+
+      const slicedMatches = matchHistory.matches.slice(start, start + limit);
+      return HttpResponse.json({
+        ...matchHistory,
+        matches: slicedMatches,
+        total: slicedMatches.length,
+      });
     }),
     http.get("*/api/summoner/:puuid/rank", ({ params, request }) => {
       const puuid = String(params.puuid ?? "");

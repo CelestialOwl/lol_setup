@@ -82,7 +82,7 @@ func (m *SummonerRepository) GetRankHistory(ctx context.Context, puuid, queueTyp
 
 type MatchRepository struct {
 	BulkInsertFn               func(ctx context.Context, matches []models.Match) error
-	GetRecentMatchesForPUUIDFn func(ctx context.Context, puuid string, limit int) ([]models.Match, error)
+	GetRecentMatchesForPUUIDFn func(ctx context.Context, puuid string, offset, limit int) ([]models.Match, error)
 	FindByIDFn                 func(ctx context.Context, matchID string) (*models.Match, error)
 	BulkInsertParticipantsFn   func(ctx context.Context, matchID string, participants []models.Participant) error
 	GetParticipantsFn          func(ctx context.Context, matchID string) ([]models.Participant, error)
@@ -95,9 +95,9 @@ func (m *MatchRepository) BulkInsert(ctx context.Context, matches []models.Match
 	return nil
 }
 
-func (m *MatchRepository) GetRecentMatchesForPUUID(ctx context.Context, puuid string, limit int) ([]models.Match, error) {
+func (m *MatchRepository) GetRecentMatchesForPUUID(ctx context.Context, puuid string, offset, limit int) ([]models.Match, error) {
 	if m.GetRecentMatchesForPUUIDFn != nil {
-		return m.GetRecentMatchesForPUUIDFn(ctx, puuid, limit)
+		return m.GetRecentMatchesForPUUIDFn(ctx, puuid, offset, limit)
 	}
 	return nil, nil
 }
@@ -165,7 +165,7 @@ func (m *Cache) Exists(ctx context.Context, key string) (bool, error) {
 type RiotClient struct {
 	GetAccountByRiotIDFn      func(ctx context.Context, gameName, tagLine, region string) (*models.AccountInfo, error)
 	GetSummonerByPUUIDFn      func(ctx context.Context, puuid, region string) (*models.SummonerInfo, error)
-	GetMatchListFn            func(ctx context.Context, puuid, region string, count int) ([]string, error)
+	GetMatchListFn            func(ctx context.Context, puuid, region string, start, count int) ([]string, error)
 	GetMatchFn                func(ctx context.Context, matchID, region string) (*models.MatchData, error)
 	GetCurrentGameByPUUIDFn   func(ctx context.Context, puuid, region string) (map[string]interface{}, error)
 	GetLeagueEntriesByPUUIDFn func(ctx context.Context, puuid, region string) ([]models.LeagueEntry, error)
@@ -185,9 +185,9 @@ func (m *RiotClient) GetSummonerByPUUID(ctx context.Context, puuid, region strin
 	return nil, nil
 }
 
-func (m *RiotClient) GetMatchList(ctx context.Context, puuid, region string, count int) ([]string, error) {
+func (m *RiotClient) GetMatchList(ctx context.Context, puuid, region string, start, count int) ([]string, error) {
 	if m.GetMatchListFn != nil {
-		return m.GetMatchListFn(ctx, puuid, region, count)
+		return m.GetMatchListFn(ctx, puuid, region, start, count)
 	}
 	return nil, nil
 }

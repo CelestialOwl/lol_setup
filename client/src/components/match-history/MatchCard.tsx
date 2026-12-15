@@ -9,7 +9,9 @@ import {
 } from "@/data/champions";
 import IconBox from "./IconBox";
 import InventoryRow from "./InventoryRow";
+import LaneDiffCell from "./LaneDiffCell";
 import RosterRow from "./RosterRow";
+import TeamObjectivesBar from "./TeamObjectivesBar";
 import {
   ParticipantRankLabelGetter,
   PlayerMatchCard,
@@ -38,6 +40,8 @@ export default function MatchCard({
   const championInfo = getChampionInfo(match.championId);
   const spellOne = getSummonerSpellInfo(match.spellIds[0]);
   const spellTwo = getSummonerSpellInfo(match.spellIds[1]);
+  const laneCount = Math.max(match.allies.length, match.enemies.length);
+  const hasObjectives = Boolean(match.allyObjectives || match.enemyObjectives);
 
   return (
     <div
@@ -150,27 +154,53 @@ export default function MatchCard({
           <InventoryRow itemIds={match.itemIds} matchId={match.matchId} />
         </div>
 
-        <div className="space-y-2 lg:col-span-3">
-          <div className="space-y-2">
-            {match.allies.map((participant) => (
-              <RosterRow
-                key={`${match.matchId}-${participant.puuid}`}
-                participant={participant}
-                rankLabel={getRankLabel(participant)}
+        <div className="space-y-1.5 lg:col-span-6">
+          {hasObjectives && (
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5">
+              <TeamObjectivesBar
+                align="left"
+                objectives={match.allyObjectives}
+                testId="ally-objectives"
               />
-            ))}
-          </div>
-        </div>
+              <div className="w-[70px] sm:w-[82px] shrink-0" aria-hidden="true" />
+              <TeamObjectivesBar
+                align="right"
+                objectives={match.enemyObjectives}
+                testId="enemy-objectives"
+              />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            {Array.from({ length: laneCount }, (_, idx) => {
+              const ally = match.allies[idx];
+              const enemy = match.enemies[idx];
+              const rowKey = `${match.matchId}-lane-${ally?.puuid ?? idx}-${enemy?.puuid ?? idx}`;
 
-        <div className="space-y-2 lg:col-span-3">
-          <div className="space-y-2">
-            {match.enemies.map((participant) => (
-              <RosterRow
-                key={`${match.matchId}-${participant.puuid}`}
-                participant={participant}
-                rankLabel={getRankLabel(participant)}
-              />
-            ))}
+              return (
+                <div
+                  key={rowKey}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-1.5"
+                >
+                  {ally ? (
+                    <RosterRow
+                      participant={ally}
+                      rankLabel={getRankLabel(ally)}
+                    />
+                  ) : (
+                    <div />
+                  )}
+                  <LaneDiffCell ally={ally} enemy={enemy} />
+                  {enemy ? (
+                    <RosterRow
+                      participant={enemy}
+                      rankLabel={getRankLabel(enemy)}
+                    />
+                  ) : (
+                    <div />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

@@ -223,6 +223,7 @@ func TestGetMatchHistory_Success(t *testing.T) {
 		},
 	}
 
+	var capturedStart, capturedCount int
 	h := newSummonerHandler(
 		&mocks.SummonerRepository{
 			GetLatestSoloRankByPUUIDsFn: func(_ context.Context, _ []string) (map[string]*models.LeagueEntry, error) {
@@ -231,7 +232,9 @@ func TestGetMatchHistory_Success(t *testing.T) {
 		},
 		&mocks.MatchRepository{},
 		&mocks.RiotClient{
-			GetMatchListFn: func(_ context.Context, _, _ string, _ int) ([]string, error) {
+			GetMatchListFn: func(_ context.Context, _, _ string, start, count int) ([]string, error) {
+				capturedStart = start
+				capturedCount = count
 				return []string{"NA1_001"}, nil
 			},
 			GetMatchFn: func(_ context.Context, _, _ string) (*models.MatchData, error) {
@@ -244,12 +247,29 @@ func TestGetMatchHistory_Success(t *testing.T) {
 	router := gin.New()
 	router.GET("/api/summoner/:puuid/matches", h.GetMatchHistory)
 
-	w := performRequest(router, "GET", "/api/summoner/puuid-1/matches?region=na1", "")
+	w := performRequest(router, "GET", "/api/summoner/puuid-1/matches?region=na1&start=10&limit=5", "")
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 10, capturedStart)
+	assert.Equal(t, 5, capturedCount)
 
 	var resp models.MatchHistoryResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	assert.Equal(t, 1, resp.Total)
+}
+
+func TestGetMatchHistory_InvalidStart(t *testing.T) {
+	h := newSummonerHandler(
+		&mocks.SummonerRepository{},
+		&mocks.MatchRepository{},
+		&mocks.RiotClient{},
+		cacheMissHandler(),
+	)
+
+	router := gin.New()
+	router.GET("/api/summoner/:puuid/matches", h.GetMatchHistory)
+
+	w := performRequest(router, "GET", "/api/summoner/puuid-1/matches?start=-1", "")
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 // ── GetRank ───────────────────────────────────────────────────────────────────

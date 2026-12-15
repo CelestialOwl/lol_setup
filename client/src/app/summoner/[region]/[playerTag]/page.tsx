@@ -77,9 +77,13 @@ function SummonerProfileContent() {
           throw new Error(profile.error || "Failed to fetch summoner profile");
         }
 
-        // Step 2: match history lookup
+        // Step 2: match history lookup (initial 0-10 page)
         setLoadingStep("matches");
-        const matchParams = new URLSearchParams({ region: regionParam });
+        const matchParams = new URLSearchParams({
+          region: regionParam,
+          start: "0",
+          limit: "10",
+        });
         const matchesRes = await fetch(
           `/api/summoner/${profile.account.puuid}/matches?${matchParams}`,
           { signal: controller.signal }

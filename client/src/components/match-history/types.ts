@@ -6,19 +6,33 @@ export interface MatchHistoryProps {
 }
 
 export interface TeamRosterEntry {
+  assists: number;
   championId: number;
   championName: string;
+  damage: number;
+  deaths: number;
   gameName: string;
+  gold: number;
   initialRank?: TeammateInfo;
   isPlayer: boolean;
+  kills: number;
   puuid: string;
   tagLine?: string;
   /** TOP | JUNGLE | MIDDLE | BOTTOM | UTILITY — from teamPosition in match data */
   role?: string;
 }
 
+export interface TeamObjectivesSummary {
+  baron: number;
+  dragon: number;
+  herald: number;
+  tower: number;
+  voidgrubs: number;
+}
+
 export interface PlayerMatchCard {
   allies: TeamRosterEntry[];
+  allyObjectives?: TeamObjectivesSummary;
   assists: number;
   champion: string;
   championId: number;
@@ -27,6 +41,7 @@ export interface PlayerMatchCard {
   damage: number;
   deaths: number;
   enemies: TeamRosterEntry[];
+  enemyObjectives?: TeamObjectivesSummary;
   gameDate: Date;
   gameDuration: number;
   gameMode: string;

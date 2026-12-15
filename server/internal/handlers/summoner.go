@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 
 	"lol-match-tracker/internal/models"
 	"lol-match-tracker/internal/services"
@@ -63,7 +64,35 @@ func (h *SummonerHandler) GetMatchHistory(c *gin.Context) {
 	}
 	region := c.DefaultQuery("region", "na1")
 
-	response, err := h.summonerService.GetMatchHistory(c.Request.Context(), puuid, region)
+	start := 0
+	if startStr := c.Query("start"); startStr != "" {
+		parsed, err := strconv.Atoi(startStr)
+		if err != nil || parsed < 0 {
+			c.JSON(http.StatusBadRequest, models.ErrorResponse{
+				Error:   "Invalid start parameter",
+				Message: "start must be a non-negative integer",
+				Code:    http.StatusBadRequest,
+			})
+			return
+		}
+		start = parsed
+	}
+
+	limit := 10
+	if limitStr := c.Query("limit"); limitStr != "" {
+		parsed, err := strconv.Atoi(limitStr)
+		if err != nil || parsed <= 0 {
+			c.JSON(http.StatusBadRequest, models.ErrorResponse{
+				Error:   "Invalid limit parameter",
+				Message: "limit must be a positive integer",
+				Code:    http.StatusBadRequest,
+			})
+			return
+		}
+		limit = parsed
+	}
+
+	response, err := h.summonerService.GetMatchHistory(c.Request.Context(), puuid, region, start, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, models.ErrorResponse{
 			Error:   "Failed to fetch match history",

@@ -18,7 +18,7 @@ export default function RosterRow({
 
   return (
     <div
-      className={`rounded-xl border px-2 py-2 ${
+      className={`h-full rounded-xl border px-2 py-2 ${
         participant.isPlayer
           ? "border-blue-200 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-900/20"
           : "border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/50"

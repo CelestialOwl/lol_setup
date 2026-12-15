@@ -22,7 +22,7 @@ type SummonerRepository interface {
 // MatchRepository defines read/write access to the matches and participants tables.
 type MatchRepository interface {
 	BulkInsert(ctx context.Context, matches []models.Match) error
-	GetRecentMatchesForPUUID(ctx context.Context, puuid string, limit int) ([]models.Match, error)
+	GetRecentMatchesForPUUID(ctx context.Context, puuid string, offset, limit int) ([]models.Match, error)
 	FindByID(ctx context.Context, matchID string) (*models.Match, error)
 	BulkInsertParticipants(ctx context.Context, matchID string, participants []models.Participant) error
 	GetParticipants(ctx context.Context, matchID string) ([]models.Participant, error)
@@ -40,7 +40,7 @@ type Cache interface {
 type RiotClient interface {
 	GetAccountByRiotID(ctx context.Context, gameName, tagLine, region string) (*models.AccountInfo, error)
 	GetSummonerByPUUID(ctx context.Context, puuid, region string) (*models.SummonerInfo, error)
-	GetMatchList(ctx context.Context, puuid, region string, count int) ([]string, error)
+	GetMatchList(ctx context.Context, puuid, region string, start, count int) ([]string, error)
 	GetMatch(ctx context.Context, matchID, region string) (*models.MatchData, error)
 	GetCurrentGameByPUUID(ctx context.Context, puuid, region string) (map[string]interface{}, error)
 	GetLeagueEntriesByPUUID(ctx context.Context, puuid, region string) ([]models.LeagueEntry, error)

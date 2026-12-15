@@ -78,11 +78,11 @@ func (r *RiotAPIService) GetSummonerByPUUID(ctx context.Context, puuid, region s
 	return &summoner, nil
 }
 
-// GetMatchList fetches recent matches for a summoner
-func (r *RiotAPIService) GetMatchList(ctx context.Context, puuid, region string, count int) ([]string, error) {
+// GetMatchList fetches recent match IDs for a summoner starting at offset `start`.
+func (r *RiotAPIService) GetMatchList(ctx context.Context, puuid, region string, start, count int) ([]string, error) {
 	regionCluster := r.getRegionCluster(region)
-	url := fmt.Sprintf("https://%s.api.riotgames.com/lol/match/v5/matches/by-puuid/%s/ids?start=0&count=%d",
-		regionCluster, puuid, count)
+	url := fmt.Sprintf("https://%s.api.riotgames.com/lol/match/v5/matches/by-puuid/%s/ids?start=%d&count=%d",
+		regionCluster, puuid, start, count)
 
 	var matchIds []string
 	err := r.makeRequest(ctx, "match_list", url, &matchIds)

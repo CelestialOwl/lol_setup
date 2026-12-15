@@ -66,14 +66,31 @@ function createTeam(teamId: number, win: boolean): Team {
     teamId,
     win,
     bans: [],
+    objectives: win
+      ? {
+          baron: { first: true, kills: 1 },
+          dragon: { first: true, kills: 3 },
+          horde: { first: true, kills: 4 },
+          inhibitor: { first: true, kills: 2 },
+          riftHerald: { first: true, kills: 1 },
+          tower: { first: true, kills: 9 },
+        }
+      : {
+          baron: { first: false, kills: 0 },
+          dragon: { first: false, kills: 1 },
+          horde: { first: false, kills: 2 },
+          inhibitor: { first: false, kills: 0 },
+          riftHerald: { first: false, kills: 0 },
+          tower: { first: false, kills: 3 },
+        },
   };
 }
 
-function createMatch(
+export function createMatch(
   matchId: string,
   referenceTime: number,
   offsetMs: number,
-  playerOverrides: Partial<Participant>
+  playerOverrides: Partial<Participant> = {}
 ): Match {
   const playerPuuid = "player-khoji";
   const endTime = referenceTime - offsetMs;
@@ -88,6 +105,7 @@ function createMatch(
       championId: 103,
       championName: "Ahri",
       teamId: 100,
+      teamPosition: "MIDDLE",
       kills: 9,
       deaths: 3,
       assists: 8,
@@ -115,9 +133,11 @@ function createMatch(
       championId: 266,
       championName: "Aatrox",
       teamId: 100,
+      teamPosition: "TOP",
       kills: 5,
       deaths: 4,
       assists: 6,
+      totalDamageDealtToChampions: 21400,
       teammateRankInfo: {
         puuid: "ally-top",
         gameName: "SkyScout",
@@ -134,6 +154,9 @@ function createMatch(
       championId: 64,
       championName: "Lee Sin",
       teamId: 100,
+      teamPosition: "JUNGLE",
+      totalDamageDealtToChampions: 15200,
+      goldEarned: 11100,
       summoner1Id: 4,
       summoner2Id: 11,
       teammateRankInfo: {
@@ -152,6 +175,8 @@ function createMatch(
       championId: 222,
       championName: "Jinx",
       teamId: 100,
+      teamPosition: "BOTTOM",
+      totalDamageDealtToChampions: 28900,
       summoner1Id: 4,
       summoner2Id: 7,
     }),
@@ -163,6 +188,8 @@ function createMatch(
       championId: 412,
       championName: "Thresh",
       teamId: 100,
+      teamPosition: "UTILITY",
+      totalDamageDealtToChampions: 7400,
       summoner1Id: 3,
       summoner2Id: 4,
       item6: 3364,
@@ -175,6 +202,8 @@ function createMatch(
       championId: 58,
       championName: "Renekton",
       teamId: 200,
+      teamPosition: "TOP",
+      totalDamageDealtToChampions: 19100,
       win: !(playerOverrides.win ?? true),
     }),
     createParticipant({
@@ -185,6 +214,9 @@ function createMatch(
       championId: 121,
       championName: "Kha'Zix",
       teamId: 200,
+      teamPosition: "JUNGLE",
+      totalDamageDealtToChampions: 18700,
+      goldEarned: 12400,
       summoner2Id: 11,
       win: !(playerOverrides.win ?? true),
     }),
@@ -196,6 +228,9 @@ function createMatch(
       championId: 161,
       championName: "Vel'Koz",
       teamId: 200,
+      teamPosition: "MIDDLE",
+      totalDamageDealtToChampions: 19876,
+      goldEarned: 11520,
       win: !(playerOverrides.win ?? true),
     }),
     createParticipant({
@@ -206,6 +241,8 @@ function createMatch(
       championId: 81,
       championName: "Ezreal",
       teamId: 200,
+      teamPosition: "BOTTOM",
+      totalDamageDealtToChampions: 24100,
       summoner2Id: 7,
       win: !(playerOverrides.win ?? true),
     }),
@@ -217,6 +254,8 @@ function createMatch(
       championId: 111,
       championName: "Nautilus",
       teamId: 200,
+      teamPosition: "UTILITY",
+      totalDamageDealtToChampions: 8200,
       summoner1Id: 3,
       summoner2Id: 4,
       item6: 3364,

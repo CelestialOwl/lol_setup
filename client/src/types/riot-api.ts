@@ -69,10 +69,27 @@ export interface Participant {
   teammateRankInfo?: TeammateInfo;
 }
 
+export interface ObjectiveStat {
+  first: boolean;
+  kills: number;
+}
+
+export interface TeamObjectives {
+  atakhan?: ObjectiveStat;
+  baron?: ObjectiveStat;
+  champion?: ObjectiveStat;
+  dragon?: ObjectiveStat;
+  horde?: ObjectiveStat;
+  inhibitor?: ObjectiveStat;
+  riftHerald?: ObjectiveStat;
+  tower?: ObjectiveStat;
+}
+
 export interface Team {
   teamId: number;
   win: boolean;
   bans: Ban[];
+  objectives?: TeamObjectives;
 }
 
 export interface Ban {

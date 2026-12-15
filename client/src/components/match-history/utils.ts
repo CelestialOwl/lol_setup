@@ -1,5 +1,27 @@
-import { LeagueEntry, Participant, SummonerData, TeammateInfo } from "@/types/riot-api";
-import { PlayerMatchCard, TeamRosterEntry } from "./types";
+import {
+  LeagueEntry,
+  Participant,
+  SummonerData,
+  Team,
+  TeammateInfo,
+} from "@/types/riot-api";
+import {
+  PlayerMatchCard,
+  TeamObjectivesSummary,
+  TeamRosterEntry,
+} from "./types";
+
+function toObjectivesSummary(team?: Team): TeamObjectivesSummary | undefined {
+  const obj = team?.objectives;
+  if (!obj) return undefined;
+  return {
+    baron: obj.baron?.kills ?? 0,
+    dragon: obj.dragon?.kills ?? 0,
+    herald: obj.riftHerald?.kills ?? 0,
+    tower: obj.tower?.kills ?? 0,
+    voidgrubs: obj.horde?.kills ?? 0,
+  };
+}
 
 function leagueEntryToTeammateInfo(entry: LeagueEntry, puuid: string): TeammateInfo {
   return {
@@ -26,13 +48,18 @@ function toRosterEntry(
 ): TeamRosterEntry {
   const rankEntry = ranksMap?.[participant.puuid];
   return {
+    assists: participant.assists ?? 0,
     championId: participant.championId,
     championName: participant.championName,
+    damage: participant.totalDamageDealtToChampions ?? 0,
+    deaths: participant.deaths ?? 0,
     gameName: participant.riotIdGameName || participant.summonerName,
+    gold: participant.goldEarned ?? 0,
     initialRank: rankEntry
       ? leagueEntryToTeammateInfo(rankEntry, participant.puuid)
       : participant.teammateRankInfo,
     isPlayer: participant.puuid === playerPuuid,
+    kills: participant.kills ?? 0,
     puuid: participant.puuid,
     role: participant.teamPosition,
     tagLine: participant.riotIdTagline,
@@ -63,6 +90,13 @@ export function buildPlayerMatches(summonerData: SummonerData): PlayerMatchCard[
       .map((participant) => toRosterEntry(participant, account.puuid, ranks))
       .sort((a, b) => (ROLE_ORDER[a.role ?? ""] ?? 6) - (ROLE_ORDER[b.role ?? ""] ?? 6));
 
+    const allyTeam = match.info.teams?.find(
+      (team) => team.teamId === playerData.teamId
+    );
+    const enemyTeam = match.info.teams?.find(
+      (team) => team.teamId !== playerData.teamId
+    );
+
     const cs =
       (playerData.totalMinionsKilled ?? 0) +
       (playerData.neutralMinionsKilled ?? 0);
@@ -71,6 +105,7 @@ export function buildPlayerMatches(summonerData: SummonerData): PlayerMatchCard[
 
     return {
       allies,
+      allyObjectives: toObjectivesSummary(allyTeam),
       assists: playerData.assists,
       champion: playerData.championName,
       championId: playerData.championId,
@@ -79,6 +114,7 @@ export function buildPlayerMatches(summonerData: SummonerData): PlayerMatchCard[
       damage: playerData.totalDamageDealtToChampions,
       deaths: playerData.deaths,
       enemies,
+      enemyObjectives: toObjectivesSummary(enemyTeam),
       gameDate: new Date(match.info.gameEndTimestamp || match.info.gameCreation),
       gameDuration: match.info.gameDuration,
       gameMode: match.info.gameMode,
@@ -137,6 +173,14 @@ export function formatKDA(
 ): string {
   const kda = deaths === 0 ? kills + assists : (kills + assists) / deaths;
   return kda.toFixed(2);
+}
+
+export function formatCompactDamage(damage: number): string {
+  const abs = Math.abs(damage);
+  if (abs >= 1000) {
+    return `${(abs / 1000).toFixed(1)}k`;
+  }
+  return `${Math.round(abs)}`;
 }
 
 export function formatRank(

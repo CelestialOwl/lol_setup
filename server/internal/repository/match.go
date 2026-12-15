@@ -26,23 +26,24 @@ func (r *MatchRepository) BulkInsert(ctx context.Context, matches []models.Match
 
 	// Prepare bulk insert query
 	valueStrings := make([]string, 0, len(matches))
-	valueArgs := make([]interface{}, 0, len(matches)*6)
+	valueArgs := make([]interface{}, 0, len(matches)*7)
 
 	for i, match := range matches {
-		valueStrings = append(valueStrings, fmt.Sprintf("($%d, $%d, $%d, $%d, $%d, $%d)",
-			i*6+1, i*6+2, i*6+3, i*6+4, i*6+5, i*6+6))
+		valueStrings = append(valueStrings, fmt.Sprintf("($%d, $%d, $%d, $%d, $%d, $%d, $%d)",
+			i*7+1, i*7+2, i*7+3, i*7+4, i*7+5, i*7+6, i*7+7))
 		valueArgs = append(valueArgs,
 			match.MatchID,
 			match.GameCreation,
 			match.GameDuration,
 			match.GameMode,
 			match.QueueID,
+			match.Region,
 			match.MatchData,
 		)
 	}
 
 	query := fmt.Sprintf(`
-		INSERT INTO matches (match_id, game_creation, game_duration, game_mode, queue_id, match_data)
+		INSERT INTO matches (match_id, game_creation, game_duration, game_mode, queue_id, region, match_data)
 		VALUES %s
 		ON CONFLICT (match_id) DO NOTHING
 	`, strings.Join(valueStrings, ","))
@@ -51,19 +52,19 @@ func (r *MatchRepository) BulkInsert(ctx context.Context, matches []models.Match
 	return err
 }
 
-// GetRecentMatchesForPUUID retrieves recent matches for a summoner
-func (r *MatchRepository) GetRecentMatchesForPUUID(ctx context.Context, puuid string, limit int) ([]models.Match, error) {
+// GetRecentMatchesForPUUID retrieves recent matches for a summoner with pagination.
+func (r *MatchRepository) GetRecentMatchesForPUUID(ctx context.Context, puuid string, offset, limit int) ([]models.Match, error) {
 	query := `
-		SELECT DISTINCT m.match_id, m.game_creation, m.game_duration, m.game_mode, 
+		SELECT m.match_id, m.game_creation, m.game_duration, m.game_mode, 
 		       m.queue_id, m.region, m.match_data, m.created_at, m.last_updated
 		FROM matches m
 		JOIN participants p ON m.match_id = p.match_id
 		WHERE p.puuid = $1
-		ORDER BY m.game_creation DESC
-		LIMIT $2
+		ORDER BY m.game_creation DESC, m.match_id DESC
+		LIMIT $2 OFFSET $3
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, puuid, limit)
+	rows, err := r.db.QueryContext(ctx, query, puuid, limit, offset)
 	if err != nil {
 		return nil, err
 	}

@@ -183,7 +183,7 @@ func TestGetMatchHistory_CacheHit(t *testing.T) {
 		defaultConfig(),
 	)
 
-	got, err := svc.GetMatchHistory(context.Background(), "puuid-1", "na1")
+	got, err := svc.GetMatchHistory(context.Background(), "puuid-1", "na1", 0, 10)
 	require.NoError(t, err)
 	assert.Equal(t, 1, got.Total)
 }
@@ -208,7 +208,7 @@ func TestGetMatchHistory_RiotAPIFallback(t *testing.T) {
 		},
 		&mocks.MatchRepository{},
 		&mocks.RiotClient{
-			GetMatchListFn: func(_ context.Context, _, _ string, _ int) ([]string, error) {
+			GetMatchListFn: func(_ context.Context, _, _ string, _, _ int) ([]string, error) {
 				return []string{"NA1_001"}, nil
 			},
 			GetMatchFn: func(_ context.Context, _, _ string) (*models.MatchData, error) {
@@ -219,9 +219,47 @@ func TestGetMatchHistory_RiotAPIFallback(t *testing.T) {
 		defaultConfig(),
 	)
 
-	got, err := svc.GetMatchHistory(context.Background(), "puuid-1", "na1")
+	got, err := svc.GetMatchHistory(context.Background(), "puuid-1", "na1", 0, 10)
 	require.NoError(t, err)
 	assert.Equal(t, 1, got.Total)
+}
+
+func TestGetMatchHistory_PaginationPassesStartAndLimit(t *testing.T) {
+	var capturedStart, capturedCount int
+	var capturedKey string
+
+	mockCache := &mocks.Cache{
+		GetFn: func(_ context.Context, key string, _ interface{}) error {
+			capturedKey = key
+			return cache.ErrCacheMiss
+		},
+	}
+
+	svc := services.NewSummonerService(
+		&mocks.SummonerRepository{},
+		&mocks.MatchRepository{
+			// Return partial DB page (1 < limit 10) for start > 0 so service falls back to Riot API.
+			GetRecentMatchesForPUUIDFn: func(_ context.Context, _ string, _, _ int) ([]models.Match, error) {
+				return []models.Match{{MatchID: "NA1_OLD"}}, nil
+			},
+		},
+		&mocks.RiotClient{
+			GetMatchListFn: func(_ context.Context, _, _ string, start, count int) ([]string, error) {
+				capturedStart = start
+				capturedCount = count
+				return []string{}, nil
+			},
+		},
+		mockCache,
+		defaultConfig(),
+	)
+
+	got, err := svc.GetMatchHistory(context.Background(), "puuid-1", "euw1", 10, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 0, got.Total)
+	assert.Equal(t, 10, capturedStart)
+	assert.Equal(t, 10, capturedCount)
+	assert.Equal(t, "matches:euw1:puuid-1:10:10", capturedKey)
 }
 
 func TestGetMatchHistory_RiotListError(t *testing.T) {
@@ -229,7 +267,7 @@ func TestGetMatchHistory_RiotListError(t *testing.T) {
 		&mocks.SummonerRepository{},
 		&mocks.MatchRepository{},
 		&mocks.RiotClient{
-			GetMatchListFn: func(_ context.Context, _, _ string, _ int) ([]string, error) {
+			GetMatchListFn: func(_ context.Context, _, _ string, _, _ int) ([]string, error) {
 				return nil, errors.New("riot rate limit")
 			},
 		},
@@ -237,7 +275,7 @@ func TestGetMatchHistory_RiotListError(t *testing.T) {
 		defaultConfig(),
 	)
 
-	_, err := svc.GetMatchHistory(context.Background(), "puuid-1", "na1")
+	_, err := svc.GetMatchHistory(context.Background(), "puuid-1", "na1", 0, 10)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to get match list")
 }

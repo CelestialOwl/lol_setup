@@ -157,39 +157,59 @@ func (s *SummonerService) GetSummonerProfile(ctx context.Context, gameName, tagL
 	return resp, nil
 }
 
-// GetMatchHistory fetches the last 10 matches for a PUUID.
+const (
+	defaultMatchHistoryLimit = 10
+	maxMatchHistoryLimit     = 25
+)
+
+// GetMatchHistory fetches a page of recent matches for a PUUID (`start` offset, `limit` count).
 // This is kept separate from GetSummonerProfile so the UI can display the
 // summoner card immediately while match data loads in a follow-up request.
 // The response includes a Ranks map with the latest solo rank from DB for every
 // participant that has one — no live Riot API call is made for other players.
-func (s *SummonerService) GetMatchHistory(ctx context.Context, puuid, region string) (*models.MatchHistoryResponse, error) {
+func (s *SummonerService) GetMatchHistory(ctx context.Context, puuid, region string, start, limit int) (*models.MatchHistoryResponse, error) {
+	if start < 0 {
+		start = 0
+	}
+	if limit <= 0 {
+		limit = defaultMatchHistoryLimit
+	} else if limit > maxMatchHistoryLimit {
+		limit = maxMatchHistoryLimit
+	}
+
 	tracer := otel.Tracer("lol-match-tracker/services")
 	ctx, span := tracer.Start(ctx, "service.GetMatchHistory")
 	span.SetAttributes(
 		attribute.String("summoner.puuid", puuid),
 		attribute.String("summoner.region", region),
+		attribute.Int("matches.start", start),
+		attribute.Int("matches.limit", limit),
 	)
 	defer span.End()
 
 	cacheKey := fmt.Sprintf("matches:%s:%s", region, puuid)
+	if start != 0 || limit != defaultMatchHistoryLimit {
+		cacheKey = fmt.Sprintf("matches:%s:%s:%d:%d", region, puuid, start, limit)
+	}
 
 	// 1. Redis cache
 	var cached models.MatchHistoryResponse
 	cacheCtx, cancel := withTimeout(ctx, redisTimeout)
 	if err := s.cache.Get(cacheCtx, cacheKey, &cached); err == nil {
 		cancel()
-		slog.Debug("matches cache hit", "puuid", puuid)
+		slog.Debug("matches cache hit", "puuid", puuid, "start", start, "limit", limit)
 		metrics.ResolutionTotal.WithLabelValues("matches", "cache").Inc()
 		return &cached, nil
 	}
 	cancel()
 
-	// 2. Postgres
+	// 2. Postgres — require a full `limit` page so partial participant
+	// appearances don't mask matches available from Riot API.
 	dbCtx, cancel := withTimeout(ctx, dbTimeout)
-	dbMatches, err := s.matchRepo.GetRecentMatchesForPUUID(dbCtx, puuid, 10)
+	dbMatches, err := s.matchRepo.GetRecentMatchesForPUUID(dbCtx, puuid, start, limit)
 	cancel()
-	if err == nil && len(dbMatches) > 0 {
-		slog.Debug("matches database hit", "puuid", puuid, "count", len(dbMatches))
+	if err == nil && len(dbMatches) >= limit {
+		slog.Debug("matches database hit", "puuid", puuid, "count", len(dbMatches), "start", start)
 		metrics.ResolutionTotal.WithLabelValues("matches", "db").Inc()
 		var matchData []models.MatchData
 		for _, m := range dbMatches {
@@ -204,17 +224,26 @@ func (s *SummonerService) GetMatchHistory(ctx context.Context, puuid, region str
 	}
 
 	// 3. Riot API
-	slog.Info("fetching match history from Riot API", "puuid", puuid)
+	slog.Info("fetching match history from Riot API", "puuid", puuid, "start", start, "limit", limit)
 	metrics.ResolutionTotal.WithLabelValues("matches", "riot_api").Inc()
 	riotCtx, riotCancel := withTimeout(ctx, riotTimeout)
-	matchIDs, err := s.riotAPI.GetMatchList(riotCtx, puuid, region, 10)
+	matchIDs, err := s.riotAPI.GetMatchList(riotCtx, puuid, region, start, limit)
 	riotCancel()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get match list: %w", err)
 	}
 
 	var matches []models.MatchData
+	var newMatches []models.MatchData
 	for _, matchID := range matchIDs {
+		dbCtx, dbCancel := withTimeout(ctx, dbTimeout)
+		existing, findErr := s.matchRepo.FindByID(dbCtx, matchID)
+		dbCancel()
+		if findErr == nil && existing != nil && existing.MatchData != nil {
+			matches = append(matches, existing.MatchData)
+			continue
+		}
+
 		riotCtx, riotCancel = withTimeout(ctx, riotTimeout)
 		matchData, err := s.riotAPI.GetMatch(riotCtx, matchID, region)
 		riotCancel()
@@ -223,11 +252,14 @@ func (s *SummonerService) GetMatchHistory(ctx context.Context, puuid, region str
 			continue
 		}
 		matches = append(matches, *matchData)
+		newMatches = append(newMatches, *matchData)
 	}
 
-	// Best-effort persistence
-	if err := s.storeMatchData(ctx, matches, region); err != nil {
-		slog.Warn("failed to store match data", "error", err)
+	// Best-effort persistence for newly fetched matches
+	if len(newMatches) > 0 {
+		if err := s.storeMatchData(ctx, newMatches, region); err != nil {
+			slog.Warn("failed to store match data", "error", err)
+		}
 	}
 
 	ranks := s.collectParticipantRanks(ctx, matches)
@@ -281,10 +313,12 @@ func (s *SummonerService) collectParticipantRanks(ctx context.Context, matches [
 	return ranks
 }
 
-// storeMatchData persists match rows and all 10 participants to the database.
-// Participants are stored without a FK to summoners — see schema comments.
+// storeMatchData persists match rows first (required by participants.match_id FK)
+// and then inserts all 10 participants per match.
 func (s *SummonerService) storeMatchData(ctx context.Context, matchesData []models.MatchData, region string) error {
 	var matches []models.Match
+	participantsByMatch := make(map[string][]models.Participant, len(matchesData))
+
 	for _, matchData := range matchesData {
 		info, ok := matchData["info"].(map[string]interface{})
 		if !ok {
@@ -360,11 +394,7 @@ func (s *SummonerService) storeMatchData(ctx context.Context, matchesData []mode
 					GoldEarned:   int(getFloat64(part, "goldEarned")),
 				})
 			}
-			dbCtx, cancel := withTimeout(ctx, dbTimeout)
-			if err := s.matchRepo.BulkInsertParticipants(dbCtx, match.MatchID, pModels); err != nil {
-				slog.Warn("failed to insert participants", "match_id", match.MatchID, "error", err)
-			}
-			cancel()
+			participantsByMatch[match.MatchID] = pModels
 		}
 	}
 
@@ -374,6 +404,19 @@ func (s *SummonerService) storeMatchData(ctx context.Context, matchesData []mode
 		return fmt.Errorf("failed to bulk insert matches: %w", err)
 	}
 	cancel()
+
+	for _, match := range matches {
+		pModels := participantsByMatch[match.MatchID]
+		if len(pModels) == 0 {
+			continue
+		}
+		pCtx, pCancel := withTimeout(ctx, dbTimeout)
+		if err := s.matchRepo.BulkInsertParticipants(pCtx, match.MatchID, pModels); err != nil {
+			slog.Warn("failed to insert participants", "match_id", match.MatchID, "error", err)
+		}
+		pCancel()
+	}
+
 	return nil
 }
 
