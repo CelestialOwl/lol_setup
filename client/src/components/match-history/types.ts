@@ -9,6 +9,8 @@ export interface TeamRosterEntry {
   assists: number;
   championId: number;
   championName: string;
+  cs: number;
+  csPerMinute: number;
   damage: number;
   deaths: number;
   gameName: string;

@@ -44,13 +44,21 @@ const ROLE_ORDER: Record<string, number> = {
 function toRosterEntry(
   participant: Participant,
   playerPuuid: string,
+  gameDuration: number,
   ranksMap?: Record<string, LeagueEntry>
 ): TeamRosterEntry {
   const rankEntry = ranksMap?.[participant.puuid];
+  const cs =
+    (participant.totalMinionsKilled ?? 0) +
+    (participant.neutralMinionsKilled ?? 0);
+  const csPerMinute = gameDuration > 0 ? cs / (gameDuration / 60) : 0;
+
   return {
     assists: participant.assists ?? 0,
     championId: participant.championId,
     championName: participant.championName,
+    cs,
+    csPerMinute,
     damage: participant.totalDamageDealtToChampions ?? 0,
     deaths: participant.deaths ?? 0,
     gameName: participant.riotIdGameName || participant.summonerName,
@@ -81,13 +89,17 @@ export function buildPlayerMatches(summonerData: SummonerData): PlayerMatchCard[
 
     const allies = participants
       .filter((participant) => participant.teamId === playerData.teamId)
-      .map((participant) => toRosterEntry(participant, account.puuid, ranks))
+      .map((participant) =>
+        toRosterEntry(participant, account.puuid, match.info.gameDuration, ranks)
+      )
       // Sort by role order (TOP→JG→MID→BOT→SUP). Unknown roles go last.
       .sort((a, b) => (ROLE_ORDER[a.role ?? ""] ?? 6) - (ROLE_ORDER[b.role ?? ""] ?? 6));
 
     const enemies = participants
       .filter((participant) => participant.teamId !== playerData.teamId)
-      .map((participant) => toRosterEntry(participant, account.puuid, ranks))
+      .map((participant) =>
+        toRosterEntry(participant, account.puuid, match.info.gameDuration, ranks)
+      )
       .sort((a, b) => (ROLE_ORDER[a.role ?? ""] ?? 6) - (ROLE_ORDER[b.role ?? ""] ?? 6));
 
     const allyTeam = match.info.teams?.find(
@@ -181,6 +193,38 @@ export function formatCompactDamage(damage: number): string {
     return `${(abs / 1000).toFixed(1)}k`;
   }
   return `${Math.round(abs)}`;
+}
+
+export function buildSummonerHref(
+  region: string,
+  gameName: string,
+  tagLine?: string
+): string | undefined {
+  const trimmedName = gameName.trim();
+  if (!trimmedName) return undefined;
+
+  let resolvedName = trimmedName;
+  let resolvedTag = tagLine?.trim() ?? "";
+
+  if (!resolvedTag && trimmedName.includes("#")) {
+    const parts = trimmedName.split("#");
+    resolvedName = parts[0].trim();
+    resolvedTag = parts.slice(1).join("#").trim();
+  }
+
+  if (!resolvedTag) {
+    resolvedTag =
+      region === "euw1"
+        ? "EUW"
+        : region === "na1"
+          ? "NA1"
+          : region.toUpperCase();
+  }
+
+  if (!resolvedName || !resolvedTag) return undefined;
+
+  const playerTag = `${encodeURIComponent(resolvedName)}-${encodeURIComponent(resolvedTag)}`;
+  return `/summoner/${encodeURIComponent(region)}/${playerTag}`;
 }
 
 export function formatRank(

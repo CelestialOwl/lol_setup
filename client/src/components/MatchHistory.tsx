@@ -152,6 +152,7 @@ export default function MatchHistory({
             key={match.matchId}
             match={match}
             getRankLabel={getRankLabel}
+            region={region}
           />
         ))}
       </div>

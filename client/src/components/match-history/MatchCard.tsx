@@ -31,11 +31,13 @@ const ROLE_ICONS: Record<string, { label: string; url: string }> = {
 interface MatchCardProps {
   getRankLabel: ParticipantRankLabelGetter;
   match: PlayerMatchCard;
+  region: string;
 }
 
 export default function MatchCard({
   getRankLabel,
   match,
+  region,
 }: MatchCardProps) {
   const championInfo = getChampionInfo(match.championId);
   const spellOne = getSummonerSpellInfo(match.spellIds[0]);
@@ -53,8 +55,8 @@ export default function MatchCard({
         className={`h-1.5 w-full ${match.win ? "bg-emerald-500" : "bg-rose-500"
           }`}
       />
-      <div className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-12">
-        <div className="space-y-2 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-[108px_260px_minmax(0,1fr)]">
+        <div className="space-y-2">
           <span
             className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${match.win
                 ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300"
@@ -70,7 +72,7 @@ export default function MatchCard({
           </div>
         </div>
 
-        <div className="space-y-3 lg:col-span-4">
+        <div className="space-y-3">
           <div className="flex gap-2">
             <IconBox
               src={getChampionImageUrl(championInfo.key)}
@@ -154,7 +156,7 @@ export default function MatchCard({
           <InventoryRow itemIds={match.itemIds} matchId={match.matchId} />
         </div>
 
-        <div className="space-y-1.5 lg:col-span-6">
+        <div className="min-w-0 space-y-1.5">
           {hasObjectives && (
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5">
               <TeamObjectivesBar
@@ -185,6 +187,7 @@ export default function MatchCard({
                     <RosterRow
                       participant={ally}
                       rankLabel={getRankLabel(ally)}
+                      region={region}
                     />
                   ) : (
                     <div />
@@ -194,6 +197,7 @@ export default function MatchCard({
                     <RosterRow
                       participant={enemy}
                       rankLabel={getRankLabel(enemy)}
+                      region={region}
                     />
                   ) : (
                     <div />

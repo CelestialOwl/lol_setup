@@ -32,12 +32,12 @@ describe("MatchHistory", () => {
 
     expect(screen.getByText("Recent Matches (2)")).toBeInTheDocument();
     expect(screen.getByText("2d ago")).toBeInTheDocument();
-    expect(within(secondMatchCard).getByText(/196/)).toBeInTheDocument();
+    expect(within(secondMatchCard).getAllByText(/196/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Your Team/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Enemy Team/i)).not.toBeInTheDocument();
   });
 
-  it("renders roster entries with tags", () => {
+  it("renders roster entries as clickable profile links with per-player KDA", () => {
     const referenceTime = new Date("2026-04-28T12:00:00.000Z").getTime();
 
     render(
@@ -49,6 +49,31 @@ describe("MatchHistory", () => {
 
     const firstMatchCard = screen.getByTestId("match-card-EUW1_100001");
     expect(within(firstMatchCard).getAllByText(/#/i).length).toBeGreaterThan(0);
+
+    // Every participant card links to their summoner profile route
+    const rosterLinks = within(firstMatchCard).getAllByRole("link");
+    expect(rosterLinks).toHaveLength(10);
+    expect(
+      rosterLinks.map((el) => el.getAttribute("href"))
+    ).toEqual(
+      expect.arrayContaining([
+        "/summoner/euw1/Khoji-777",
+        "/summoner/euw1/SkyScout-EUW",
+        "/summoner/euw1/VoidCaller-EUW",
+      ])
+    );
+
+    // Every participant row displays their CS and K/D/A + ratio
+    // Grid order: [allyTop, enemyTop, allyJungle, enemyJungle, allyMid, enemyMid, ...]
+    const csCells = within(firstMatchCard).getAllByTestId("roster-cs");
+    expect(csCells).toHaveLength(10);
+    expect(within(csCells[4]).getByText("196")).toBeInTheDocument();
+    expect(within(csCells[4]).getByText("6.3/m")).toBeInTheDocument();
+
+    const kdaCells = within(firstMatchCard).getAllByTestId("roster-kda");
+    expect(kdaCells).toHaveLength(10);
+    expect(within(firstMatchCard).getByText("5/4/6")).toBeInTheDocument();
+    expect(within(firstMatchCard).getByText("2.75:1")).toBeInTheDocument();
   });
 
   it("renders Match Summary inside the top profile card above the match list", () => {
