@@ -262,6 +262,79 @@ func TestGetMatchHistory_PaginationPassesStartAndLimit(t *testing.T) {
 	assert.Equal(t, "matches:euw1:puuid-1:10:10", capturedKey)
 }
 
+func TestGetMatchHistory_ReusesDBMatchesAndFetchesOnlyNew(t *testing.T) {
+	storedMatch := models.MatchData{
+		"metadata": map[string]interface{}{"matchId": "EUW1_OLD"},
+		"info":     map[string]interface{}{"participants": []interface{}{}},
+	}
+	freshMatch := models.MatchData{
+		"metadata": map[string]interface{}{"matchId": "EUW1_NEW"},
+		"info": map[string]interface{}{
+			"gameCreation": float64(1700000000000),
+			"gameDuration": float64(1800),
+			"gameMode":     "CLASSIC",
+			"queueId":      float64(420),
+			"participants": []interface{}{},
+		},
+	}
+
+	var fetchedFromRiot []string
+	svc := services.NewSummonerService(
+		&mocks.SummonerRepository{},
+		&mocks.MatchRepository{
+			FindByIDFn: func(_ context.Context, matchID string) (*models.Match, error) {
+				if matchID == "EUW1_OLD" {
+					return &models.Match{MatchID: "EUW1_OLD", MatchData: storedMatch}, nil
+				}
+				return nil, nil
+			},
+		},
+		&mocks.RiotClient{
+			GetMatchListFn: func(_ context.Context, _, _ string, _, _ int) ([]string, error) {
+				return []string{"EUW1_NEW", "EUW1_OLD"}, nil
+			},
+			GetMatchFn: func(_ context.Context, matchID, _ string) (*models.MatchData, error) {
+				fetchedFromRiot = append(fetchedFromRiot, matchID)
+				return &freshMatch, nil
+			},
+		},
+		cacheMiss(),
+		defaultConfig(),
+	)
+
+	got, err := svc.GetMatchHistory(context.Background(), "puuid-1", "euw1", 0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 2, got.Total)
+	assert.Equal(t, []string{"EUW1_NEW"}, fetchedFromRiot)
+}
+
+func TestGetMatchHistory_FallsBackToDBWhenRiotFails(t *testing.T) {
+	cachedMatch := models.MatchData{
+		"metadata": map[string]interface{}{"matchId": "EUW1_CACHED"},
+		"info":     map[string]interface{}{"participants": []interface{}{}},
+	}
+
+	svc := services.NewSummonerService(
+		&mocks.SummonerRepository{},
+		&mocks.MatchRepository{
+			GetRecentMatchesForPUUIDFn: func(_ context.Context, _ string, _, _ int) ([]models.Match, error) {
+				return []models.Match{{MatchID: "EUW1_CACHED", MatchData: cachedMatch}}, nil
+			},
+		},
+		&mocks.RiotClient{
+			GetMatchListFn: func(_ context.Context, _, _ string, _, _ int) ([]string, error) {
+				return nil, errors.New("riot rate limit")
+			},
+		},
+		cacheMiss(),
+		defaultConfig(),
+	)
+
+	got, err := svc.GetMatchHistory(context.Background(), "puuid-1", "euw1", 0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.Total)
+}
+
 func TestGetMatchHistory_RiotListError(t *testing.T) {
 	svc := services.NewSummonerService(
 		&mocks.SummonerRepository{},

@@ -203,36 +203,34 @@ func (s *SummonerService) GetMatchHistory(ctx context.Context, puuid, region str
 	}
 	cancel()
 
-	// 2. Postgres — require a full `limit` page so partial participant
-	// appearances don't mask matches available from Riot API.
-	dbCtx, cancel := withTimeout(ctx, dbTimeout)
-	dbMatches, err := s.matchRepo.GetRecentMatchesForPUUID(dbCtx, puuid, start, limit)
-	cancel()
-	if err == nil && len(dbMatches) >= limit {
-		slog.Debug("matches database hit", "puuid", puuid, "count", len(dbMatches), "start", start)
-		metrics.ResolutionTotal.WithLabelValues("matches", "db").Inc()
-		var matchData []models.MatchData
-		for _, m := range dbMatches {
-			matchData = append(matchData, m.MatchData)
-		}
-		ranks := s.collectParticipantRanks(ctx, matchData)
-		resp := &models.MatchHistoryResponse{PUUID: puuid, Matches: matchData, Total: len(matchData), Ranks: ranks}
-		cacheCtx, cancel = withTimeout(ctx, redisTimeout)
-		s.cache.Set(cacheCtx, cacheKey, resp, time.Duration(s.config.MatchCacheTTL)*time.Second) //nolint:errcheck
-		cancel()
-		return resp, nil
-	}
-
-	// 3. Riot API
+	// 2. Riot API — always fetch authoritative match IDs for the requested page
+	// so newly played games are never masked by older rows in Postgres.
+	// Individual matches already stored in Postgres are reused via FindByID below.
 	slog.Info("fetching match history from Riot API", "puuid", puuid, "start", start, "limit", limit)
 	metrics.ResolutionTotal.WithLabelValues("matches", "riot_api").Inc()
 	riotCtx, riotCancel := withTimeout(ctx, riotTimeout)
 	matchIDs, err := s.riotAPI.GetMatchList(riotCtx, puuid, region, start, limit)
 	riotCancel()
 	if err != nil {
+		// Graceful fallback to Postgres if Riot API is unavailable or rate-limited.
+		dbCtx, dbCancel := withTimeout(ctx, dbTimeout)
+		dbMatches, dbErr := s.matchRepo.GetRecentMatchesForPUUID(dbCtx, puuid, start, limit)
+		dbCancel()
+		if dbErr == nil && len(dbMatches) > 0 {
+			slog.Warn("riot match list failed; falling back to database cache", "puuid", puuid, "start", start, "count", len(dbMatches), "error", err)
+			metrics.ResolutionTotal.WithLabelValues("matches", "db").Inc()
+			matchData := make([]models.MatchData, 0, len(dbMatches))
+			for _, m := range dbMatches {
+				matchData = append(matchData, m.MatchData)
+			}
+			ranks := s.collectParticipantRanks(ctx, matchData)
+			return &models.MatchHistoryResponse{PUUID: puuid, Matches: matchData, Total: len(matchData), Ranks: ranks}, nil
+		}
 		return nil, fmt.Errorf("failed to get match list: %w", err)
 	}
 
+	// 3. Hydrate each match ID: serve immutable finished matches from Postgres
+	// when available; only fetch unseen matches from Riot API.
 	var matches []models.MatchData
 	var newMatches []models.MatchData
 	for _, matchID := range matchIDs {
