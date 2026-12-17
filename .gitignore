@@ -9,5 +9,7 @@ dragontail/
 
 # Environment files
 .env
-.env.*
-!.env.example
+
+
+# Sample Riot response
+response.json
