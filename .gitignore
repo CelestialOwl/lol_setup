@@ -13,3 +13,6 @@ dragontail/
 
 # Sample Riot response
 response.json
+
+# sql dump
+*.sql
